@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <title>ระบบสุ่มทีม FG24 - Dev.mz</title>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&family=Kanit:wght@300;600&display=swap" rel="stylesheet">
+    <style>
+        :root { --neon-blue: #00f2ff; --neon-pink: #ff007a; --neon-yellow: #f4ff00; --error-red: #ff0000; --dark: #050508; }
+        body { font-family: 'Kanit', sans-serif; background: var(--dark); color: white; padding: 20px; overflow-x: hidden; }
+        .container { max-width: 1200px; margin: auto; background: #0f0f15; padding: 30px; border-radius: 20px; border: 1px solid #333; position: relative; }
+        
+        h1 { font-family: 'Orbitron'; text-align: center; color: var(--neon-blue); text-shadow: 0 0 15px var(--neon-blue); }
+
+        /* ส่วนกรอกข้อมูล */
+        .input-section { background: rgba(255,255,255,0.03); padding: 20px; border-radius: 15px; margin-bottom: 20px; border: 1px solid #333; }
+        .player-input-row { display: flex; gap: 10px; margin-bottom: 8px; background: #1a1a1a; padding: 8px; border-radius: 8px; }
+        input[type="text"] { flex: 2; padding: 10px; background: #000; border: 1px solid #444; color: white; border-radius: 5px; outline: none; }
+        
+        .btn-start { width: 100%; background: linear-gradient(90deg, var(--neon-pink), var(--neon-blue)); color: white; border: none; padding: 20px; font-family: 'Orbitron'; font-size: 1.3em; border-radius: 10px; cursor: pointer; font-weight: bold; transition: 0.3s; margin-bottom: 20px; }
+        .btn-start:hover:not(:disabled) { transform: scale(1.02); box-shadow: 0 0 40px var(--neon-pink); }
+        .btn-start:disabled { opacity: 0.5; cursor: not-allowed; }
+
+        /* การจัดวางทีมแบบ Column */
+        .teams-layout { display: flex; gap: 20px; justify-content: center; flex-wrap: wrap; margin-top: 30px; }
+        .team-column { flex: 1; min-width: 250px; background: rgba(255,255,255,0.02); border-radius: 15px; padding: 15px; border: 1px solid #222; }
+        .team-title { font-family: 'Orbitron'; text-align: center; color: var(--neon-blue); border-bottom: 2px solid #333; padding-bottom: 10px; margin-bottom: 15px; }
+
+        .player-card { background: #000; border: 2px solid #333; border-radius: 12px; height: 100px; overflow: hidden; position: relative; margin-bottom: 10px; display: flex; align-items: center; transition: 0.3s; }
+        .player-card.active { border-color: var(--neon-blue); box-shadow: 0 0 20px var(--neon-blue); transform: scale(1.05); z-index: 10; }
+        .player-card.fake-lock { border-color: var(--error-red) !important; animation: screenShake 0.1s infinite; }
+
+        .scan-overlay { position: absolute; inset: 0; background: rgba(0,0,0,0.9); display: none; flex-direction: column; align-items: center; justify-content: center; z-index: 10; font-family: 'Orbitron'; text-align: center; }
+        .scan-name { font-size: 1.1em; color: white; }
+        .status-msg { font-size: 0.6em; letter-spacing: 1px; color: var(--neon-blue); margin-bottom: 4px; }
+
+        @keyframes screenShake {
+            0% { transform: translate(2px, 1px); }
+            50% { transform: translate(-2px, -1px); }
+            100% { transform: translate(2px, -1px); }
+        }
+
+        .img-box { width: 80px; height: 100%; background: #111; border-right: 1px solid #333; }
+        .img-box img { width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: 0.5s; }
+        .name-box { flex: 1; padding: 0 15px; font-weight: bold; font-size: 1.1em; color: #555; }
+
+        .summary-section { margin-top: 50px; padding: 30px; background: #000; border: 2px solid var(--neon-yellow); border-radius: 20px; display: none; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>ระบบสุ่มทีม - FG24</h1>
+
+    <div class="input-section">
+        <div id="playerInputs"></div>
+        <button onclick="addPlayerInput()" style="background:#333; color:white; border:none; padding:10px 20px; border-radius:5px; cursor:pointer;">+ เพิ่มสมาชิก</button>
+    </div>
+
+    <select id="matchMode" style="width:100%; padding:15px; background:#111; color:white; border:1px solid #444; margin-bottom:15px; border-radius:5px;">
+        <option value="pair">จับคู่ 2 คน</option>
+        <option value="2team">แบ่งเป็น 2 ทีม</option>
+        <option value="3team">แบ่งเป็น 3 ทีม</option>
+    </select>
+
+    <button class="btn-start" id="startBtn" onclick="validateAndStart()">เริ่มจับคู่ทีม</button>
+
+    <div id="resultsArea" class="teams-layout"></div>
+
+    <div id="summarySection" class="summary-section">
+        <h2 style="text-align:center; color:var(--neon-yellow);">FINAL DRAFT SUMMARY</h2>
+        <div id="summaryContent" style="display:flex; justify-content:center; gap:20px; flex-wrap:wrap;"></div>
+    </div>
+</div>
+
+<audio id="sfxTick" src="https://www.soundjay.com/buttons/button-27.mp3"></audio>
+<audio id="sfxError" src="https://www.soundjay.com/misc/sounds/fail-buzzer-01.mp3"></audio>
+<audio id="sfxLock" src="https://www.soundjay.com/buttons/button-09.mp3"></audio>
+<audio id="sfxGlitch" src="https://www.soundjay.com/misc/sounds/electric-spark-1.mp3"></audio>
+
+<script>
+    let players = [];
+    
+    function addPlayerInput() {
+        const id = Date.now() + Math.random();
+        const row = document.createElement('div');
+        row.className = 'player-input-row';
+        row.id = `row-${id}`;
+        row.innerHTML = `
+            <input type="text" class="p-name" placeholder="ชื่อผู้เล่น">
+            <input type="file" class="p-img" accept="image/*" style="width:180px; font-size:10px;">
+            <button onclick="document.getElementById('row-${id}').remove()" style="color:red; background:none; border:none; cursor:pointer;">✖</button>
+        `;
+        document.getElementById('playerInputs').appendChild(row);
+    }
+
+    for(let i=0; i<10; i++) addPlayerInput();
+
+    async function validateAndStart() {
+        players = [];
+        document.querySelectorAll('.player-input-row').forEach(row => {
+            const name = row.querySelector('.p-name').value.trim();
+            const file = row.querySelector('.p-img').files[0];
+            if (name) players.push({ name, img: file ? URL.createObjectURL(file) : `https://api.dicebear.com/7.x/avataaars/svg?seed=${name}` });
+        });
+
+        if (players.length < 2) return alert("กรุณาใส่ชื่ออย่างน้อย 2 คน");
+
+        const mode = document.getElementById('matchMode').value;
+        const resultsArea = document.getElementById('resultsArea');
+        const startBtn = document.getElementById('startBtn');
+        
+        startBtn.disabled = true;
+        resultsArea.innerHTML = "";
+        document.getElementById('summarySection').style.display = "none";
+
+        // 1. จัดเตรียมกลุ่มข้อมูล
+        let shuffledPlayers = [...players].sort(() => Math.random() - 0.5);
+        let groups = [];
+        if (mode === 'pair') {
+            while(shuffledPlayers.length > 0) groups.push(shuffledPlayers.splice(0, 2));
+        } else {
+            const n = mode === '2team' ? 2 : 3;
+            for(let i=0; i<n; i++) groups.push([]);
+            let idx = 0;
+            while(shuffledPlayers.length > 0) { groups[idx].push(shuffledPlayers.shift()); idx = (idx+1)%n; }
+        }
+
+        // 2. สร้างโครงสร้าง UI และเก็บรายการช่องว่าง (Slots) สำหรับการสุ่มกระโดด
+        let allSlots = [];
+        groups.forEach((group, gIdx) => {
+            const groupTitle = mode === 'pair' ? `MATCH ${gIdx+1}` : `TEAM ${gIdx+1}`;
+            const col = document.createElement('div');
+            col.className = 'team-column';
+            col.innerHTML = `<div class="team-title">${groupTitle}</div><div id="grid-${gIdx}"></div>`;
+            resultsArea.appendChild(col);
+
+            const grid = document.getElementById(`grid-${gIdx}`);
+            group.forEach((playerData, pIdx) => {
+                const slotId = `slot-${gIdx}-${pIdx}`;
+                grid.innerHTML += `
+                    <div class="player-card" id="${slotId}">
+                        <div class="scan-overlay" id="scan-${slotId}">
+                            <div class="status-msg" id="msg-${slotId}">SEARCHING...</div>
+                            <div class="scan-name" id="sn-${slotId}">---</div>
+                        </div>
+                        <div class="img-box"><img src="" id="img-${slotId}"></div>
+                        <div class="name-box" id="name-${slotId}">WAITING...</div>
+                    </div>`;
+                allSlots.push({ slotId, realPlayer: playerData });
+            });
+        });
+
+        // 3. Chaos Step: สลับลำดับการเปิดตัว (สุ่มลำดับใน allSlots)
+        let revealOrder = allSlots.sort(() => Math.random() - 0.5);
+
+        // 4. เริ่มการเปิดตัวแบบ Chaos
+        for (let item of revealOrder) {
+            await startTrollReveal(item.realPlayer, item.slotId);
+        }
+
+        renderFinalSummary(groups, mode);
+        startBtn.disabled = false;
+    }
+
+    async function startTrollReveal(realPlayer, slotId) {
+        const card = document.getElementById(slotId);
+        const scan = document.getElementById(`scan-${slotId}`);
+        const sn = document.getElementById(`sn-${slotId}`);
+        const msg = document.getElementById(`msg-${slotId}`);
+        const img = document.getElementById(`img-${slotId}`);
+        const nameBox = document.getElementById(`name-${slotId}`);
+
+        card.classList.add('active');
+        scan.style.display = 'flex';
+        card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+
+        // Phase 1: สุ่มรัวๆ
+        let startTime = Date.now();
+        while(Date.now() - startTime < 2000) {
+            sn.innerText = players[Math.floor(Math.random() * players.length)].name;
+            document.getElementById('sfxTick').currentTime = 0;
+            document.getElementById('sfxTick').play();
+            await new Promise(r => setTimeout(r, 60));
+        }
+
+        // Phase 2: Bait (หลอกล่อ)
+        if(Math.random() < 0.5) { // โอกาส 50% ที่จะแกล้งหลอก
+            const fakeName = players.filter(p => p.name !== realPlayer.name)[0]?.name || "SYSTEM ERROR";
+            sn.innerText = fakeName;
+            msg.innerText = "USER CONFIRMED!";
+            msg.classList.add('fake-msg');
+            card.classList.add('fake-lock');
+            document.getElementById('sfxLock').play();
+            
+            await new Promise(r => setTimeout(r, 1500)); 
+
+            document.getElementById('sfxError').play();
+            msg.innerText = "RE-CALIBRATING...";
+            await new Promise(r => setTimeout(r, 1000));
+            
+            card.classList.remove('fake-lock');
+            msg.classList.remove('fake-msg');
+            document.getElementById('sfxGlitch').play();
+        }
+
+        // Phase 3: Final Spin
+        msg.innerText = "FINALIZING...";
+        for(let j=0; j<10; j++) {
+            sn.innerText = players[Math.floor(Math.random() * players.length)].name;
+            document.getElementById('sfxTick').play();
+            await new Promise(r => setTimeout(r, 70));
+        }
+
+        // Phase 4: Reveal
+        document.getElementById('sfxLock').play();
+        scan.style.display = 'none';
+        img.src = realPlayer.img;
+        img.style.opacity = "1";
+        nameBox.innerText = realPlayer.name;
+        nameBox.style.color = "var(--neon-blue)";
+        card.classList.remove('active');
+        
+        await new Promise(r => setTimeout(r, 400));
+    }
+
+    function renderFinalSummary(groups, mode) {
+        const summary = document.getElementById('summarySection');
+        const content = document.getElementById('summaryContent');
+        summary.style.display = "block";
+        content.innerHTML = "";
+
+        groups.forEach((group, idx) => {
+            const title = mode === 'pair' ? `MATCH ${idx+1}` : `TEAM ${idx+1}`;
+            content.innerHTML += `
+                <div style="background:#1a1a1a; padding:15px; border-radius:10px; border:1px solid #333; min-width:150px;">
+                    <strong style="color:var(--neon-blue)">${title}</strong>
+                    <div style="margin-top:10px;">
+                        ${group.map(p => `<p style="font-size:14px; margin:5px 0;">• ${p.name}</p>`).join('')}
+                    </div>
+                </div>`;
+        });
+        
+        confetti({ particleCount: 200, spread: 70, origin: { y: 0.8 } });
+        summary.scrollIntoView({ behavior: 'smooth' });
+    }
+</script>
+</body>
+</html>
